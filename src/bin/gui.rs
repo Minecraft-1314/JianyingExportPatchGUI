@@ -70,7 +70,7 @@ const fn rgb(r: u8, g: u8, b: u8) -> u32 {
 }
 
 // 两套配色共用同一套版式。深色沿用墨色 / 纸白 / 琥珀；
-// 浅色换成暖纸底、墨字与更深的琥珀焦点，主按钮保持同一品牌色。
+// 浅色换成暖纸底、墨字与更深的琥珀焦点；主按钮统一白底 + 琥珀描边。
 struct Palette {
     bg: u32,
     border: u32,
@@ -121,10 +121,10 @@ const DARK_PALETTE: Palette = Palette {
     log_sep: rgb(34, 38, 45),
     hover_fill: rgb(31, 35, 42),
     scroll_thumb: rgb(76, 81, 90),
-    primary: rgb(240, 163, 58),
-    primary_hover: rgb(255, 186, 92),
-    primary_pressed: rgb(198, 129, 35),
-    primary_ink: rgb(27, 20, 8),
+    primary: rgb(255, 255, 255),
+    primary_hover: rgb(248, 246, 240),
+    primary_pressed: rgb(228, 224, 214),
+    primary_ink: rgb(20, 20, 20),
 };
 
 const LIGHT_PALETTE: Palette = Palette {
@@ -149,10 +149,10 @@ const LIGHT_PALETTE: Palette = Palette {
     log_sep: rgb(223, 216, 202),
     hover_fill: rgb(237, 231, 220),
     scroll_thumb: rgb(168, 160, 146),
-    primary: rgb(226, 154, 62),
-    primary_hover: rgb(238, 171, 82),
-    primary_pressed: rgb(202, 130, 38),
-    primary_ink: rgb(27, 20, 8),
+    primary: rgb(255, 255, 255),
+    primary_hover: rgb(252, 250, 245),
+    primary_pressed: rgb(229, 222, 210),
+    primary_ink: rgb(30, 29, 26),
 };
 
 static RESOLVED_THEME: AtomicU8 = AtomicU8::new(0);
@@ -669,16 +669,23 @@ fn draw_button(
 ) {
     let (bg, border, fg, fill) = match (style, state) {
         (ButtonStyle::Primary, BtnState::Disabled) => (col_disabled_bg(), 0, col_disabled_fg(), true),
-        (ButtonStyle::Primary, BtnState::Hover) => (col_primary_hover(), 0, col_primary_ink(), true),
-        (ButtonStyle::Primary, BtnState::Pressed) => (col_primary_pressed(), 0, col_primary_ink(), true),
-        (ButtonStyle::Primary, BtnState::Normal) => (col_primary(), 0, col_primary_ink(), true),
+        (ButtonStyle::Primary, BtnState::Hover) => (col_primary_hover(), col_accent(), col_primary_ink(), true),
+        (ButtonStyle::Primary, BtnState::Pressed) => (col_primary_pressed(), col_accent(), col_primary_ink(), true),
+        (ButtonStyle::Primary, BtnState::Normal) => (col_primary(), col_accent(), col_primary_ink(), true),
         (ButtonStyle::Ghost, BtnState::Disabled) => (0, 0, col_disabled_fg(), false),
         (ButtonStyle::Ghost, BtnState::Hover) => (col_hover_fill(), 0, col_text(), true),
         (ButtonStyle::Ghost, BtnState::Pressed) => (col_button_pressed(), 0, col_text(), true),
         (ButtonStyle::Ghost, BtnState::Normal) => (0, 0, col_soft(), false),
     };
     if fill {
-        rounded_rect(hdc, rect, radius, bg, border, if border == 0 { 0 } else { 1 });
+        let border_w = if border == 0 {
+            0
+        } else if style == ButtonStyle::Primary {
+            2
+        } else {
+            1
+        };
+        rounded_rect(hdc, rect, radius, bg, border, border_w);
     }
     select_font(hdc, font);
     let mut size = SIZE { cx: 0, cy: 0 };
@@ -1962,7 +1969,7 @@ impl App {
         let label_w = s(96);
         let mut y = r.top + s(124);
         for (label, value) in facts {
-            if y + s(28) > l.patch_btn.top - s(88) {
+            if y + s(28) > l.patch_btn.top - s(16) {
                 break;
             }
             draw_text(hdc, label, text_x, y + s(3), self.fonts.small, col_dim());
@@ -1976,32 +1983,6 @@ impl App {
                 col_soft(),
             );
             y += s(31);
-        }
-
-        // 没有提示边框：把真正需要用户先做的事放在主按钮上方。
-        let tip_y = l.patch_btn.top - s(56);
-        if tip_y > y + s(14) {
-            draw_text(
-                hdc,
-                tr(self.lang, "提示", "Before you patch"),
-                text_x,
-                tip_y,
-                self.fonts.small,
-                col_accent(),
-            );
-            draw_text_fit(
-                hdc,
-                tr(
-                    self.lang,
-                    "建议先打开导出面板。",
-                    "Open the export panel first.",
-                ),
-                text_x,
-                tip_y + s(20),
-                max_w,
-                self.fonts.small,
-                col_muted(),
-            );
         }
 
         let (label, state) = if self.busy == Some(Busy::Patch) {
@@ -2021,6 +2002,32 @@ impl App {
             state,
             s(10),
         );
+
+        let credit_label = tr(self.lang, "贡献者：", "Contributor: ");
+        let credit_name = "Minecraft_1314";
+        select_font(hdc, self.fonts.small);
+        let credit_label_w = text_width(hdc, credit_label);
+        let credit_name_w = text_width(hdc, credit_name);
+        let credit_x = r.right - credit_label_w - credit_name_w;
+        if credit_x >= l.patch_btn.right + s(16) {
+            let credit_y = l.patch_btn.top + s(17);
+            draw_text(
+                hdc,
+                credit_label,
+                credit_x,
+                credit_y,
+                self.fonts.small,
+                col_dim(),
+            );
+            draw_text(
+                hdc,
+                credit_name,
+                credit_x + credit_label_w,
+                credit_y,
+                self.fonts.small,
+                col_soft(),
+            );
+        }
     }
 
     fn paint_log(&mut self, hdc: HDC, l: &Layout) {
