@@ -1767,11 +1767,7 @@ impl App {
         );
         draw_text(
             hdc,
-            tr(
-                self.lang,
-                "运行时内存补丁 · 不修改磁盘文件",
-                "In-memory runtime patcher · no disk changes",
-            ),
+            tr(self.lang, "运行时内存补丁", "In-memory runtime patcher"),
             title_x + s(1),
             s(52),
             self.fonts.subtitle,
@@ -1962,14 +1958,6 @@ impl App {
                     "existing objects in this process",
                 ),
             ),
-            (
-                tr(self.lang, "磁盘文件", "Disk files"),
-                tr(
-                    self.lang,
-                    "不修改 VECreator.dll，也不注入 DLL",
-                    "VECreator.dll untouched; no DLL injection",
-                ),
-            ),
         ];
         let label_w = s(96);
         let mut y = r.top + s(124);
@@ -2005,8 +1993,8 @@ impl App {
                 hdc,
                 tr(
                     self.lang,
-                    "建议先打开导出面板；补丁应用后立即回到剪映检查导出。",
-                    "Open the export panel first; return to JianyingPro to check export after patching.",
+                    "建议先打开导出面板。",
+                    "Open the export panel first.",
                 ),
                 text_x,
                 tip_y + s(20),
@@ -2032,19 +2020,6 @@ impl App {
             ButtonStyle::Primary,
             state,
             s(10),
-        );
-        draw_text_fit(
-            hdc,
-            tr(
-                self.lang,
-                "应用后回到剪映测试导出",
-                "Return to JianyingPro and test export",
-            ),
-            l.patch_btn.right + s(16),
-            l.patch_btn.top + s(16),
-            (r.right - (l.patch_btn.right + s(16))).max(s(40)),
-            self.fonts.small,
-            col_muted(),
         );
     }
 
@@ -2194,14 +2169,6 @@ impl App {
             );
         }
 
-        draw_text(
-            hdc,
-            tr(self.lang, "本地补丁 · 检查更新时联网", "Local patch · network only for updates"),
-            r.left + s(22),
-            r.bottom - s(25),
-            self.fonts.small,
-            col_dim(),
-        );
     }
 
     fn on_paint(&mut self) {

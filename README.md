@@ -1,6 +1,6 @@
 # 剪映导出补丁 Jianying Export Patch
 
-原生 Windows 图形界面（GUI），v1.8.0；只提供**一次性运行时内存补丁**，支持深色、浅色与跟随系统主题，并可从 GitHub Releases 检查、下载和自替换更新。本版本已移除 CLI 与终端交互菜单，只保留 `JianyingExportPatchGUI.exe`。
+原生 Windows 图形界面（GUI），v0.0.1；只提供**一次性运行时内存补丁**，支持深色、浅色与跟随系统主题，并可从 GitHub Releases 检查、下载和自替换更新。本版本已移除 CLI 与终端交互菜单，只保留 `JianyingExportPatchGUI.exe`。
 
 ## 重要公告（必读）
 
@@ -84,7 +84,7 @@ GUI 仅保留界面语言启动参数：
 | `dist\assets\gui-screenshot-dark.png` | 中文深色主题截图 |
 | `dist\assets\gui-screenshot-en.png` | 英文界面截图 |
 
-GitHub Releases 提供 `JianyingExportPatchGUI.exe` 与 `latest.json` 两个资产，应用内“检查更新”读取的就是后者。本地发布压缩包：`dist\jianying-export-patch-1.8.0-win64.zip`。
+GitHub Releases 提供 `JianyingExportPatchGUI.exe` 与 `latest.json` 两个资产，应用内“检查更新”读取的就是后者。本地发布压缩包：`dist\jianying-export-patch-0.0.1-win64.zip`。
 
 ## 补丁明细
 
@@ -127,7 +127,7 @@ cargo build --offline --release --bin JianyingExportPatchGUI
 
 当前源码包含 `error`、`i18n`、`pe`、`runtime`、`update`、`vipr` 模块与 `src/bin/gui.rs`，构建只产出 `JianyingExportPatchGUI.exe`。GitHub Actions 等自动化环境请使用 `--locked` 或联网构建以解析依赖。
 
-推送 `v*` 标签（例如 `v1.8.0`）会触发 `.github/workflows/release.yml`：使用 MSYS2 GNU 工具链构建、计算大小和 SHA-256、生成 `latest.json`，并把 exe 与清单发布到对应 GitHub Release。发布标签必须与 `Cargo.toml` 的版本号一致。
+推送 `v*` 标签（例如 `v0.0.1`）会触发 `.github/workflows/release.yml`：使用 MSYS2 GNU 工具链构建、计算大小和 SHA-256、生成 `latest.json`，并把 exe 与清单发布到对应 GitHub Release。发布标签必须与 `Cargo.toml` 的版本号一致。
 
 已完成的验证：
 
@@ -135,8 +135,8 @@ cargo build --offline --release --bin JianyingExportPatchGUI
 - 已移除 CLI 目标、终端菜单源码、CLI 资源脚本和 `app.manifest`，构建不再生成 `JianyingExportPatchCLI.exe`；
 - GUI 已在真实窗口中验证：中文/英文界面、深色/浅色/跟随系统主题切换、主题设置持久化、系统应用主题变化后的实时跟随、窗口缩放与日志显示；
 - GUI 清单使用 `requireAdministrator`，可读取以管理员权限运行的剪映 12.1 主进程并正确显示 5 个补丁点状态；权限不一致时界面会直接提示以管理员身份运行；
-- 在线更新已完成真实端到端验证：用临时 1.7.9 构建从本仓库 Release v1.8.0 读取 `latest.json`，下载并校验 exe；点击“重启更新”后成功替换为新版并自动重新打开，替换后的 exe 与 Release 资产 SHA-256 一致，再次检查显示“当前已是最新版本（v1.8.0）”。该 1.7.9 构建仅用于测试，未随包发布；
-- 应用图标、清单和版本资源已嵌入，文件版本为 `1.8.0`；历史动态验证记录见下节；当前工程未修改磁盘上的 `VECreator.dll`。
+- 在线更新已完成真实端到端验证：临时旧版本构建会读取最新 GitHub Release 的 `latest.json`，下载并校验 exe；点击“重启更新”后成功替换并自动重新打开，替换后的 exe 与 Release 资产 SHA-256 一致，再次检查显示“当前已是最新版本”。临时测试构建未随包发布；
+- 应用图标、清单和版本资源已嵌入，文件版本为 `0.0.1`；历史动态验证记录见下节；当前工程未修改磁盘上的 `VECreator.dll`。
 
 ## 动态验证记录
 
@@ -147,7 +147,7 @@ cargo build --offline --release --bin JianyingExportPatchGUI
 | 8.9.0.13361 | 运行时清零 `ExportVipRightsViewModel+0x18` | 真实导出成功，12,898,729 字节（H.264 3840×2160 + AAC，43.119s） |
 | 6.0.1.11779 | 静态补丁副本（旧方案） | 真实导出成功；该方案已被本工具移除，不建议继续使用 |
 
-说明：旧版的 6.0.1 静态方案仅作为历史记录；12.1 的静态 `.text` 补丁会被 VMProtect/反篡改拦截，因此本工具只做运行时补丁。动态验证不等于所有版本均已逐版本验证；v1.8.0 本轮改动集中在在线更新与自替换流程，未重新向剪映进程写入补丁。
+说明：旧版的 6.0.1 静态方案仅作为历史记录；12.1 的静态 `.text` 补丁会被 VMProtect/反篡改拦截，因此本工具只做运行时补丁。动态验证不等于所有版本均已逐版本验证；v0.0.1 包含在线更新与自替换流程，未重新向剪映进程写入补丁。
 
 ## 出现安全通知时
 

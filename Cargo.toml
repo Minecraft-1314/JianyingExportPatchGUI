@@ -1,6 +1,6 @@
 [package]
 name = "jianying-export-patch"
-version = "1.8.0"
+version = "0.0.1"
 edition = "2021"
 autobins = false
 description = "剪映导出限制补丁 / Jianying Export Patch - 原生 Windows GUI：一次性运行时内存补丁，支持深色、浅色与跟随系统主题"
