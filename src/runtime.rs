@@ -187,7 +187,7 @@ fn process_image_path(process: HANDLE) -> Option<PathBuf> {
     Some(PathBuf::from(String::from_utf16_lossy(&buf[..len as usize])))
 }
 
-fn module_info(process: HANDLE) -> Option<(u64, PathBuf)> {
+pub(crate) fn module_info(process: HANDLE) -> Option<(u64, PathBuf)> {
     unsafe {
         let mut modules = vec![null_mut::<c_void>(); 4096];
         let mut needed = 0u32;
@@ -244,7 +244,7 @@ fn module_info(process: HANDLE) -> Option<(u64, PathBuf)> {
     None
 }
 
-fn read_exact(process: HANDLE, address: u64, size: usize) -> Option<Vec<u8>> {
+pub(crate) fn read_exact(process: HANDLE, address: u64, size: usize) -> Option<Vec<u8>> {
     if size == 0 {
         return Some(Vec::new());
     }
@@ -265,7 +265,7 @@ fn read_exact(process: HANDLE, address: u64, size: usize) -> Option<Vec<u8>> {
     Some(buf)
 }
 
-fn write_all(process: HANDLE, address: u64, data: &[u8]) -> bool {
+pub(crate) fn write_all(process: HANDLE, address: u64, data: &[u8]) -> bool {
     let mut wrote = 0usize;
     let ok = unsafe {
         WriteProcessMemory(
@@ -741,7 +741,7 @@ fn process_once(
     out
 }
 
-fn open_for(pid: u32, write: bool) -> Option<HANDLE> {
+pub(crate) fn open_for(pid: u32, write: bool) -> Option<HANDLE> {
     let access = PROCESS_QUERY_INFORMATION
         | PROCESS_VM_READ
         | if write {

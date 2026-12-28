@@ -5,6 +5,7 @@
 //! 不依赖任何第三方 GUI 框架：窗口、按钮、卡片、日志全部用 GDI 双缓冲绘制，
 //! 标题栏跟随当前主题，窗口使用圆角（系统支持时）。
 
+use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -49,6 +50,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use jianying_export_patch::error::Error;
 use jianying_export_patch::i18n::{tr, Lang};
+use jianying_export_patch::notice::{self, NoticePatchState};
 use jianying_export_patch::runtime::{self, RuntimeReport, StatusReport};
 use jianying_export_patch::update::{self, UpdateOutcome};
 
@@ -894,6 +896,7 @@ struct App {
     update_inflight: bool,
     pending_update: Option<PendingUpdate>,
     worker_thread: Option<JoinHandle<()>>,
+    notice_thread: Option<JoinHandle<()>>,
     alive: Arc<AtomicBool>,
     closed: bool,
     logs: Vec<LogEntry>,
@@ -951,6 +954,7 @@ impl App {
                 update_inflight: false,
                 pending_update: None,
                 worker_thread: None,
+                notice_thread: None,
                 alive: Arc::new(AtomicBool::new(true)),
                 closed: false,
                 logs: Vec::new(),
@@ -999,6 +1003,31 @@ impl App {
                 self.lang,
                 "已就绪。请先启动剪映并进入主界面，再点击“立即补丁”。",
                 "Ready. Start JianyingPro and wait for its main window, then click Patch now.",
+            )
+            .to_string(),
+        );
+        let notice_hwnd = self.hwnd as usize;
+        let notice_lang = self.lang;
+        let notice_alive = self.alive.clone();
+        match thread::Builder::new()
+            .name("jep-notice-guard".to_string())
+            .spawn(move || notice_guard(notice_hwnd, notice_lang, notice_alive))
+        {
+            Ok(handle) => self.notice_thread = Some(handle),
+            Err(error) => self.push_log(
+                Level::Error,
+                match self.lang {
+                    Lang::Zh => format!("无法启动安全通知屏蔽线程：{error}"),
+                    Lang::En => format!("Could not start the safety-notice guard: {error}"),
+                },
+            ),
+        }
+        self.push_log(
+            Level::Info,
+            tr(
+                self.lang,
+                "安全通知屏蔽已开启：本工具运行期间会自动处理剪映的风险检查请求。",
+                "Safety-notice guard is on: while this tool runs it neutralizes JianyingPro risk-check requests.",
             )
             .to_string(),
         );
@@ -1356,6 +1385,9 @@ impl App {
         self.closed = true;
         self.alive.store(false, Ordering::SeqCst);
         if let Some(handle) = self.worker_thread.take() {
+            let _ = handle.join();
+        }
+        if let Some(handle) = self.notice_thread.take() {
             let _ = handle.join();
         }
     }
@@ -2232,6 +2264,117 @@ fn post_job(hwnd: usize, payload: JobPayload) {
         unsafe {
             drop(Box::from_raw(ptr));
         }
+    }
+}
+
+fn notice_guard(hwnd: usize, lang: Lang, alive: Arc<AtomicBool>) {
+    let mut patched: HashSet<u32> = HashSet::new();
+    let mut unsupported: HashSet<u32> = HashSet::new();
+    let mut failures: HashMap<u32, String> = HashMap::new();
+    let mut closed: HashSet<isize> = HashSet::new();
+    let mut close_failed_logged: HashSet<isize> = HashSet::new();
+    let mut last_revalidate = Instant::now();
+
+    while alive.load(Ordering::SeqCst) {
+        if last_revalidate.elapsed() >= Duration::from_secs(5) {
+            patched.clear();
+            last_revalidate = Instant::now();
+        }
+        let self_pid = std::process::id();
+        let pids: Vec<u32> = runtime::app_process_ids()
+            .into_iter()
+            .filter(|pid| *pid != self_pid)
+            .collect();
+        patched.retain(|pid| pids.contains(pid));
+        unsupported.retain(|pid| pids.contains(pid));
+        failures.retain(|pid, _| pids.contains(pid));
+
+        for &pid in &pids {
+            if patched.contains(&pid) || unsupported.contains(&pid) {
+                continue;
+            }
+            match notice::patch_process(pid) {
+                NoticePatchState::PatchedNow => {
+                    patched.insert(pid);
+                    failures.remove(&pid);
+                    let message = match lang {
+                        Lang::Zh => format!(
+                            "安全通知已屏蔽：已替换剪映进程的风险检查接口（PID {pid}）。"
+                        ),
+                        Lang::En => format!(
+                            "Safety notice disabled: risk-check endpoint patched in JianyingPro (PID {pid})."
+                        ),
+                    };
+                    post_log(hwnd, Level::Success, message);
+                }
+                NoticePatchState::AlreadyPatched => {
+                    patched.insert(pid);
+                    failures.remove(&pid);
+                }
+                NoticePatchState::Unsupported => {
+                    unsupported.insert(pid);
+                    let message = match lang {
+                        Lang::Zh => format!(
+                            "未能屏蔽安全通知：当前剪映版本中找不到风险检查接口（PID {pid}）。"
+                        ),
+                        Lang::En => format!(
+                            "Safety-notice guard: risk-check endpoint not found in this JianyingPro version (PID {pid})."
+                        ),
+                    };
+                    post_log(hwnd, Level::Warn, message);
+                }
+                NoticePatchState::NotLoaded | NoticePatchState::Unavailable => {}
+                NoticePatchState::Failed(reason) => {
+                    let changed = failures.get(&pid) != Some(&reason);
+                    failures.insert(pid, reason.clone());
+                    if changed {
+                        let message = match lang {
+                            Lang::Zh => {
+                                format!("安全通知屏蔽失败（PID {pid}）：{reason}")
+                            }
+                            Lang::En => {
+                                format!("Safety-notice patch failed (PID {pid}): {reason}")
+                            }
+                        };
+                        post_log(hwnd, Level::Error, message);
+                    }
+                }
+            }
+        }
+
+        let current = notice::notice_windows();
+        for &window in &current {
+            if closed.contains(&window) {
+                continue;
+            }
+            let sent = notice::close_window(window);
+            if sent {
+                closed.insert(window);
+                close_failed_logged.remove(&window);
+                let message = match lang {
+                    Lang::Zh => "检测到安全通知窗口，已请求关闭。".to_string(),
+                    Lang::En => {
+                        "A safety-notice window was detected and asked to close.".to_string()
+                    }
+                };
+                post_log(hwnd, Level::Info, message);
+            } else if close_failed_logged.insert(window) {
+                let message = match lang {
+                    Lang::Zh => format!(
+                        "检测到安全通知窗口，但关闭请求发送失败（错误 {}），将在窗口关闭前继续重试。",
+                        std::io::Error::last_os_error()
+                    ),
+                    Lang::En => format!(
+                        "A safety-notice window was detected, but the close request failed ({}); retrying until it closes.",
+                        std::io::Error::last_os_error()
+                    ),
+                };
+                post_log(hwnd, Level::Warn, message);
+            }
+        }
+        closed.retain(|window| current.contains(window));
+        close_failed_logged.retain(|window| current.contains(window));
+        thread::sleep(Duration::from_millis(200));
     }
 }
 
